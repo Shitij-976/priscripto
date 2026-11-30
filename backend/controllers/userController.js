@@ -163,12 +163,13 @@ const updateProfile = async (req, res) => {
 const bookAppointment = async (req, res) => {
   try {
     const { userId, docId, slotDate, slotTime } = req.body;
+    const cleanSlotTime = (slotTime || "").toLowerCase().trim();
 
     // Check if the user already has an appointment at the same slot
     const existingAppointment = await appointmentModel.findOne({
       userId,
       slotDate,
-      slotTime,
+      slotTime: { $regex: new RegExp(`^${cleanSlotTime}$`, "i") },
       cancelled: false,
     });
     if (existingAppointment) {
@@ -178,21 +179,40 @@ const bookAppointment = async (req, res) => {
       });
     }
 
+    // Check if this doctor already has an active appointment at this slot
+    const docSlotTaken = await appointmentModel.findOne({
+      docId,
+      slotDate,
+      slotTime: { $regex: new RegExp(`^${cleanSlotTime}$`, "i") },
+      cancelled: false,
+    });
+    if (docSlotTaken) {
+      return res.json({
+        success: false,
+        message: "This slot has already been booked. Please choose another slot.",
+      });
+    }
+
     const docData = await doctorModel.findById(docId).select("-password");
-    if (!docData.available) {
+    if (!docData || !docData.available) {
       return res.json({ success: false, message: "Doctor not available" });
     }
-    let slots_booked = docData.slots_booked;
-    // checking for slot available
-    if (slots_booked[slotDate]) {
-      if (slots_booked[slotDate].includes(slotTime)) {
+    let slots_booked = docData.slots_booked || {};
+    if (slots_booked instanceof Map) {
+      slots_booked = Object.fromEntries(slots_booked);
+    }
+
+    // checking for slot available in doctor's slots_booked
+    if (slots_booked[slotDate] && Array.isArray(slots_booked[slotDate])) {
+      const isTaken = slots_booked[slotDate].some(
+        (t) => t.toLowerCase().trim() === cleanSlotTime
+      );
+      if (isTaken) {
         return res.json({ success: false, message: "Slot not available" });
-      } else {
-        slots_booked[slotDate].push(slotTime);
       }
+      slots_booked[slotDate].push(cleanSlotTime);
     } else {
-      slots_booked[slotDate] = [];
-      slots_booked[slotDate].push(slotTime);
+      slots_booked[slotDate] = [cleanSlotTime];
     }
 
     const userData = await userModel.findById(userId).select("-password");
@@ -203,7 +223,7 @@ const bookAppointment = async (req, res) => {
       userData,
       docData,
       amount: docData.fees,
-      slotTime,
+      slotTime: cleanSlotTime,
       slotDate,
       date: Date.now(),
     };
@@ -271,18 +291,17 @@ const cancelAppointment = async (req, res) => {
     });
     //releasing doctor slot
     const { docId, slotDate, slotTime } = appointmentData;
+    const cleanSlotTime = (slotTime || "").toLowerCase().trim();
     const doctorDdata = await doctorModel.findById(docId);
-    let slots_booked = doctorDdata.slots_booked;
-
-    if (Array.isArray(slots_booked[slotDate])) {
-      slots_booked[slotDate] = slots_booked[slotDate].filter(
-        (e) => e !== slotTime
-      );
-    } else {
-      // If the slotDate does not exist, just set it to an empty array
-      slots_booked[slotDate] = [];
+    if (doctorDdata) {
+      let slots_booked = doctorDdata.slots_booked || {};
+      if (Array.isArray(slots_booked[slotDate])) {
+        slots_booked[slotDate] = slots_booked[slotDate].filter(
+          (e) => e.toLowerCase().trim() !== cleanSlotTime
+        );
+        await doctorModel.findByIdAndUpdate(docId, { slots_booked });
+      }
     }
-    await doctorModel.findByIdAndUpdate(docId, { slots_booked });
 
     // Send cancellation email notification
     sendNotificationEmail({

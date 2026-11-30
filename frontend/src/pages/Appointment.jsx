@@ -47,10 +47,20 @@ const Appointment = () => {
                 let month = currentDate.getMonth() + 1;
                 let year = currentDate.getFullYear();
                 const slotDate = day + "-" + month + "-" + year;
-                const slotTime = formattedTime;
-                const isSlotAvailable = docInfo.slots_booked[slotDate] && docInfo.slots_booked[slotDate].includes(slotTime) ? false : true
+                const normalizedTime = formattedTime.toLowerCase().replace(/\s+/g, ' ').trim();
+
+                let isSlotAvailable = true;
+                if (docInfo.slots_booked && docInfo.slots_booked[slotDate] && Array.isArray(docInfo.slots_booked[slotDate])) {
+                    const isBooked = docInfo.slots_booked[slotDate].some(
+                        (bookedTime) => (bookedTime || "").toLowerCase().replace(/\s+/g, ' ').trim() === normalizedTime
+                    );
+                    if (isBooked) {
+                        isSlotAvailable = false;
+                    }
+                }
+
                 if (isSlotAvailable) {
-                    timeSlots.push({ time: formattedTime.toLowerCase(), datetime: new Date(currentDate) });
+                    timeSlots.push({ time: normalizedTime, datetime: new Date(currentDate) });
                 }
                 currentDate.setMinutes(currentDate.getMinutes() + 30);
             }
@@ -81,7 +91,7 @@ const Appointment = () => {
             })
             if (data.success) {
                 toast.success(data.message)
-                getDoctorsData()
+                await getDoctorsData()
                 navigate("/my-appointments")
             } else {
                 toast.error(data.message)
