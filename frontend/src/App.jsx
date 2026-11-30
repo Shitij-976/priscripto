@@ -12,6 +12,7 @@ import Appointment from "./pages/Appointment";
 import Navbar from "./components/Navbar";
 import Login from "./pages/Login";
 import ResetPassword from "./pages/ResetPassword";
+import Verify from "./pages/Verify";
 import NotFound from "./pages/NotFound";
 import Footer from "./components/Footer";
 
@@ -43,6 +44,7 @@ const App = () => {
           <Route path="/my-profile" element={<MyProfile />} />
           <Route path="/my-appointments" element={<MyAppointments />} />
           <Route path="/appointment/:docId" element={<Appointment />} />
+          <Route path="/verify" element={<Verify />} />
         </Route>
 
         {/* 404 Error page without Navbar and Footer */}

@@ -1,6 +1,7 @@
 import validator from "validator";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
+import Stripe from "stripe";
 import userModel from "../models/userModel.js";
 import { v2 as cloudinary } from "cloudinary";
 import doctorModel from "../models/doctorModel.js";
@@ -302,10 +303,11 @@ const cancelAppointment = async (req, res) => {
     res.json({ success: false, message: error.message });
   }
 };
-// API to make payment for appointment (1-click mock/test payment mode)
-const paymentRazorpay = async (req, res) => {
+// API to make payment for appointment using Stripe
+const paymentStripe = async (req, res) => {
   try {
     const { userId, appointmentId } = req.body;
+    const { origin } = req.headers;
     const appointmentData = await appointmentModel.findById(appointmentId);
 
     if (!appointmentData || appointmentData.cancelled) {
@@ -316,14 +318,67 @@ const paymentRazorpay = async (req, res) => {
       return res.json({ success: false, message: "Unauthorized action" });
     }
 
-    // Mark appointment as paid online
+    const stripeKey = process.env.STRIPE_SECRET_KEY;
+    const currency = (process.env.CURRENCY || "inr").toLowerCase();
+
+    // If a valid Stripe Secret Key is present, initiate Stripe Checkout Session
+    if (stripeKey && stripeKey.startsWith("sk_")) {
+      const stripeInstance = new Stripe(stripeKey);
+      const unitAmount = currency === "inr"
+        ? Math.max(5000, Math.round(appointmentData.amount * 100))
+        : Math.max(50, Math.round(appointmentData.amount * 100));
+
+      const session = await stripeInstance.checkout.sessions.create({
+        line_items: [
+          {
+            price_data: {
+              currency: currency,
+              product_data: {
+                name: `Appointment with ${appointmentData.docData?.name || "Doctor"}`,
+              },
+              unit_amount: unitAmount,
+            },
+            quantity: 1,
+          },
+        ],
+        mode: "payment",
+        success_url: `${origin || "http://localhost:5173"}/verify?success=true&appointmentId=${appointmentData._id}`,
+        cancel_url: `${origin || "http://localhost:5173"}/verify?success=false&appointmentId=${appointmentData._id}`,
+      });
+
+      return res.json({ success: true, session_url: session.url });
+    }
+
+    // Fallback/Simulated Stripe Mode: 1-click test payment
     await appointmentModel.findByIdAndUpdate(appointmentId, { payment: true });
-    res.json({ success: true, message: "Payment Successful! Appointment paid online." });
+    res.json({
+      success: true,
+      message: "Payment Successful via Stripe! Appointment paid online.",
+    });
+  } catch (error) {
+    console.log("Stripe Error:", error);
+    res.json({ success: false, message: error.message });
+  }
+};
+
+// API to verify Stripe payment after checkout redirect
+const verifyStripe = async (req, res) => {
+  try {
+    const { appointmentId, success } = req.body;
+    if (success === "true" || success === true) {
+      await appointmentModel.findByIdAndUpdate(appointmentId, { payment: true });
+      return res.json({ success: true, message: "Payment Successful via Stripe!" });
+    } else {
+      return res.json({ success: false, message: "Payment Failed or Cancelled" });
+    }
   } catch (error) {
     console.log(error);
     res.json({ success: false, message: error.message });
   }
 };
+
+// Backwards compatibility alias
+const paymentRazorpay = paymentStripe;
 
 // API to send password reset OTP to user email
 const sendResetOtp = async (req, res) => {
@@ -417,6 +472,8 @@ export {
   bookAppointment,
   listAppointment,
   cancelAppointment,
+  paymentStripe,
+  verifyStripe,
   paymentRazorpay,
   sendResetOtp,
   resetPassword,

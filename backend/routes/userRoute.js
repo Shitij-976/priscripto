@@ -7,6 +7,8 @@ import {
   bookAppointment,
   listAppointment,
   cancelAppointment,
+  paymentStripe,
+  verifyStripe,
   paymentRazorpay,
   sendResetOtp,
   resetPassword,
@@ -23,6 +25,8 @@ userRouter.post("/update-profile", upload.single("image"), authUser, updateProfi
 userRouter.post("/book-appointment", authUser, bookAppointment);
 userRouter.get("/appointments", authUser, listAppointment);
 userRouter.post("/cancel-appointment", authUser, cancelAppointment);
+userRouter.post("/payment-stripe", authUser, paymentStripe);
+userRouter.post("/verify-stripe", authUser, verifyStripe);
 userRouter.post("/payment-razorpay", authUser, paymentRazorpay);
 userRouter.post("/send-reset-otp", sendResetOtp);
 userRouter.post("/reset-password", resetPassword);

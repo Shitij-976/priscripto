@@ -45,13 +45,17 @@ const MyAppointments = () => {
     const appointmentPayment = async (appointmentId) => {
         try {
             const { data } = await axios.post(
-                backendUrl + "/api/user/payment-razorpay",
+                backendUrl + "/api/user/payment-stripe",
                 { appointmentId },
                 { headers: { token } }
             )
             if (data.success) {
-                toast.success(data.message)
-                getUserAppointment()
+                if (data.session_url) {
+                    window.location.replace(data.session_url)
+                } else {
+                    toast.success(data.message || "Payment Successful via Stripe!")
+                    getUserAppointment()
+                }
             } else {
                 toast.error(data.message)
             }
@@ -98,7 +102,7 @@ const MyAppointments = () => {
                                         onClick={() => appointmentPayment(item._id)}
                                         className='text-sm text-stone-500 text-center sm:min-w-48 py-2 border rounded hover:bg-primary hover:text-white transition-all duration-500'
                                     >
-                                        Pay Online
+                                        Pay Online (Stripe)
                                     </button>
                                 )}
                                 {!item.cancelled && !item.payment && !item.isCompleted && (
